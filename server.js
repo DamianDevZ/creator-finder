@@ -1873,8 +1873,18 @@ document.addEventListener('click', async (e) => {
   } else if (act === 'keyadj') {
     const l = lists[activeList]; if (!l) return;
     l.alloc ||= {};
-    const cur = l.alloc[b.dataset.cid] || 1;
-    l.alloc[b.dataset.cid] = Math.min(Math.max(1, cur + (+b.dataset.d)), Math.max(1, freeKeys(l).length));
+    const cid = b.dataset.cid;
+    const cur = l.alloc[cid] || 1;
+    const mine = assignedKeys(l, cid);
+    const cap = Math.max(1, mine.length + freeKeys(l).length);
+    l.alloc[cid] = Math.min(Math.max(1, cur + (+b.dataset.d)), cap);
+    // Already drafted: apply the delta immediately — bind extra free keys,
+    // or release surplus assigned keys back to the pool.
+    if (mine.length) {
+      if (l.alloc[cid] > mine.length) assignKeys(l, cid);
+      else if (l.alloc[cid] < mine.length)
+        mine.filter((k) => k.st === 'assigned').slice(l.alloc[cid]).forEach((k) => { k.st = 'free'; delete k.cid; delete k.at; });
+    }
     saveLists(); renderPreviews();
   } else if (act === 'keycycle') {
     const l = lists[activeList]; if (!l) return;
@@ -2070,10 +2080,15 @@ function draftRow(l, r, camp, free) {
       + ' <span style="margin-left:8px">(' + free + ' free)</span>'
       + ' <button class="vb ok" data-act="draftc" data-cid="' + r.channelId + '" style="margin-left:auto">Draft</button></div>';
   } else {
-    lower = '<div style="margin-top:10px">' + assigned.map((k) =>
+    lower = '<div style="margin-top:10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">' + assigned.map((k) =>
       '<span class="kchip ' + (k.st === 'sent' || k.st === 'assigned' ? '' : k.st) + '"'
       + (sent ? ' data-act="keycycle" data-cid="' + r.channelId + '" data-k="' + esc(k.k) + '" title="click: ' + k.st + ' → ' + KNEXT[k.st] + '"' : ' title="' + k.st + ' — locked when marked sent"')
-      + '>' + esc(k.k) + '</span>').join('') + '</div>'
+      + '>' + esc(k.k) + '</span>').join('')
+      + (sent ? '' : '<span class="meta" style="font-size:11px;margin-left:4px">keys:</span>'
+        + '<button class="vb" data-act="keyadj" data-cid="' + r.channelId + '" data-d="-1" style="padding:1px 8px">−</button>'
+        + '<b style="font-size:11px">' + ((l.alloc && l.alloc[r.channelId]) || assigned.length) + '</b>'
+        + '<button class="vb" data-act="keyadj" data-cid="' + r.channelId + '" data-d="1" style="padding:1px 8px">+</button>')
+      + '</div>'
       + '<div class="dmail" style="display:' + (open ? 'block' : 'none') + '">'
       + '<div class="dm-head"><span>To: <b>' + esc(to || '—') + '</b></span>'
       + '<span>Subject: <b>' + esc(fillTemplate(camp.subject || '', r, camp, '')) + '</b></span></div>'
